@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pile Load Test — Interpreter</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root{
+  --bg:#0d1117;--surf:#161b22;--surf2:#21262d;--surf3:#30363d;
+  --border:#30363d;--border2:#444c56;
+  --blue:#58a6ff;--green:#3fb950;--orange:#e3b341;--red:#f85149;
+  --purple:#bc8cff;--teal:#56d364;--cyan:#79c0ff;--pink:#f778ba;
+  --text:#c9d1d9;--text2:#8b949e;--text3:#484f58;
+  --card:#161b22;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:13px}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--surf3);border-radius:3px}
+
+/* ── LAYOUT ── */
+.app{display:grid;grid-template-columns:310px 1fr;grid-template-rows:50px 1fr;height:100vh;transition:all 0.3s ease}
+header{grid-column:1/-1;background:var(--surf);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;padding:0 18px;position:relative;z-index:100}
+
+/* Mobile Menu Button */
+.menu-btn{display:none;background:none;border:none;color:var(--text);font-size:20px;cursor:pointer;padding:8px;margin-right:8px}
+
+@media (max-width: 768px) {
+  .app{grid-template-columns:1fr;grid-template-rows:50px 1fr}
+  .menu-btn{display:block}
+  .sidebar{
+    position:fixed;top:50px;left:-100%;width:280px;height:calc(100vh - 50px);
+    z-index:90;transition:left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 10px 0 30px rgba(0,0,0,0.5);background:rgba(22, 27, 34, 0.95);
+    backdrop-filter: blur(10px)
+  }
+  .sidebar.open{left:0}
+  .overlay{
+    display:none;position:fixed;top:50px;left:0;right:0;bottom:0;
+    background:rgba(0,0,0,0.5);z-index:85;backdrop-filter:blur(2px)
+  }
+  .overlay.open{display:block}
+  .main{padding:12px}
+  .cards{grid-template-columns:repeat(2,1fr)}
+}
+.overlay{display:none}
+@media (max-width: 480px) {
+  .cards{grid-template-columns:1fr}
+  .mtabs{justify-content:center}
+}
+.htitle{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
+.pulse{width:8px;height:8px;border-radius:50%;background:var(--blue);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.hbadge{font-size:10px;color:var(--text2);background:var(--surf2);border:1px solid var(--border);
+  padding:3px 10px;border-radius:11px;letter-spacing:.3px}
+
+.sidebar{background:var(--surf);border-right:1px solid var(--border);overflow-y:auto;
+  display:flex;flex-direction:column}
+.main{overflow-y:auto;background:var(--bg);padding:18px}
+
+/* ── SIDEBAR ── */
+.sec{border-bottom:1px solid var(--border);padding:12px 14px}
+.sec-t{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:1px;
+  color:var(--text3);margin-bottom:10px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.f label{font-size:10px;color:var(--text2);display:block;margin-bottom:3px}
+.f input,.f select{width:100%;background:var(--surf2);border:1px solid var(--border);
+  color:var(--text);padding:5px 8px;border-radius:5px;font-size:12px}
+.f input:focus,.f select:focus{outline:none;border-color:var(--blue)}
+
+/* data table */
+.dtabs{display:flex;gap:4px;margin-bottom:8px}
+.dtab{font-size:10px;padding:3px 11px;border:1px solid var(--border);border-radius:4px;
+  cursor:pointer;color:var(--text2)}
+.dtab.act{background:var(--blue);color:#000;border-color:var(--blue);font-weight:700}
+.tw{max-height:190px;overflow-y:auto;margin-bottom:6px}
+.dt{width:100%;border-collapse:collapse;font-size:11px}
+.dt th{background:var(--surf2);color:var(--text2);padding:5px 6px;border-bottom:1px solid var(--border);
+  font-weight:500;position:sticky;top:0;text-align:left}
+.dt td{padding:3px 4px;border-bottom:1px solid var(--border)}
+.dt td input{width:100%;background:transparent;border:none;color:var(--text);font-size:11px;padding:2px 3px}
+.dt td input:focus{background:var(--surf2);outline:none;border-radius:3px}
+.xb{background:none;border:none;color:var(--text3);cursor:pointer;font-size:12px;padding:0 2px}
+.xb:hover{color:var(--red)}
+.addb{width:100%;padding:5px;background:none;border:1px dashed var(--border2);
+  color:var(--text2);border-radius:5px;cursor:pointer;font-size:11px}
+.addb:hover{border-color:var(--blue);color:var(--blue)}
+
+.runbtn{margin:12px 14px;padding:12px;background:linear-gradient(135deg, var(--blue), #4a9eff);color:#000;border:none;
+  border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;transition:all 0.2s cubic-bezier(0.4, 0, 0.2, 1);box-shadow: 0 4px 12px rgba(88, 166, 255, 0.2)}
+.runbtn:hover{transform:translateY(-2px);box-shadow: 0 6px 15px rgba(88, 166, 255, 0.3);background:#79c0ff}
+.runbtn:active{transform:scale(.97)}
+
+/* ── WELCOME ── */
+.welcome{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  height:65vh;gap:16px;text-align:center;animation: fadeIn 0.8s ease}
+@keyframes fadeIn { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: translateY(0) } }
+.welcome svg{opacity:.12}
+.welcome h2{font-size:16px;color:var(--text);font-weight:500}
+.welcome p{font-size:12px;color:var(--text2);max-width:340px;line-height:1.7}
+
+/* ── RESULTS ── */
+#results{display:none}
+.mtabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:16px}
+.mtab{font-size:11px;padding:4px 12px;border:1px solid var(--border);border-radius:20px;
+  cursor:pointer;color:var(--text2);background:var(--surf);white-space:nowrap;transition:all .12s}
+.mtab:hover{border-color:var(--border2);color:var(--text)}
+.mtab.act{background:rgba(88,166,255,.1);border-color:var(--blue);color:var(--blue)}
+.mtab.stab{border-color:var(--green);color:var(--green)}
+.mtab.stab.act{background:rgba(63,185,80,.08)}
+.panel{display:none}
+.panel.act{display:block}
+
+/* cards */
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 16px;transition:all 0.3s ease;position:relative;overflow:hidden}
+.card:hover{border-color:var(--border2);transform:translateY(-2px);box-shadow: 0 8px 24px rgba(0,0,0,0.2)}
+.card::after{content:'';position:absolute;top:0;left:0;width:100%;height:3px;background:var(--blue);opacity:0;transition:opacity 0.3s}
+.card:hover::after{opacity:1}
+.clbl{font-size:10px;color:var(--text2);margin-bottom:6px;text-transform:uppercase;letter-spacing:1px;font-weight:600}
+.cval{font-size:19px;font-weight:700;line-height:1}
+.cu{font-size:10px;color:var(--text2);font-weight:400}
+.cb{color:var(--blue)}.cg{color:var(--green)}.co{color:var(--orange)}.cr{color:var(--red)}
+
+/* method info */
+.minfo{background:var(--surf2);border:1px solid var(--border);border-left:3px solid var(--blue);
+  border-radius:6px;padding:10px 13px;margin-bottom:10px;font-size:12px;color:var(--text2);line-height:1.75}
+.minfo strong{color:var(--text)}
+.mform{font-family:'Courier New',monospace;font-size:11.5px;color:var(--cyan);
+  background:var(--bg);border:1px solid var(--border);border-radius:5px;
+  padding:7px 13px;margin-bottom:12px;letter-spacing:.3px}
+
+/* chart */
+.chcard{background:var(--card);border:1px solid var(--border);border-radius:7px;padding:16px}
+.chtop{font-size:11px;color:var(--text2);margin-bottom:12px;
+  display:flex;align-items:center;justify-content:space-between}
+.tag{font-size:9px;padding:2px 8px;border-radius:10px;border:1px solid}
+.tok{border-color:rgba(63,185,80,.4);color:var(--green);background:rgba(63,185,80,.07)}
+.twr{border-color:rgba(248,81,73,.4);color:var(--red);background:rgba(248,81,73,.07)}
+.chbox{position:relative;width:100%;height:290px}
+
+/* summary table */
+.sumt{width:100%;border-collapse:collapse;font-size:12px}
+.sumt th{padding:8px 11px;border-bottom:1px solid var(--border);color:var(--text2);
+  font-weight:500;font-size:10px;text-align:left}
+.sumt td{padding:8px 11px;border-bottom:1px solid var(--border)}
+.sumt tr:hover td{background:var(--surf2)}
+.badge{font-size:9px;padding:2px 8px;border-radius:10px;font-weight:600}
+.bok{background:rgba(63,185,80,.1);color:var(--green);border:1px solid rgba(63,185,80,.25)}
+.bwr{background:rgba(248,81,73,.1);color:var(--red);border:1px solid rgba(248,81,73,.25)}
+
+@media print {
+  *{box-sizing:border-box}
+  body{background:#fff!important;color:#1a1a2e!important;font-family:'Segoe UI',sans-serif!important;margin:0}
+  .sidebar,.runbtn,#printbtn,.mtabs,header .hbadge,.pulse,header div:last-child{display:none!important}
+  .app{display:block!important;height:auto!important}
+
+  /* ── COVER HEADER ── */
+  header{
+    background:linear-gradient(135deg,#1a3a6e 0%,#0f5fa3 100%)!important;
+    border:none!important;padding:28px 32px!important;
+    display:flex!important;align-items:center!important;justify-content:space-between!important;
+    page-break-after:avoid
+  }
+  header h1{color:#fff!important;font-size:20px!important;font-weight:700!important;letter-spacing:.5px}
+  .print-report-meta{display:block!important;text-align:right;color:rgba(255,255,255,.85);font-size:11px;line-height:1.8}
+
+  /* ── MAIN AREA ── */
+  .main{padding:0!important;overflow:visible!important;background:#fff!important}
+  #results{display:block!important}
+  .panel{display:block!important;page-break-before:always}
+  .panel:first-child{page-break-before:avoid}
+
+  /* ── METHOD TITLE BANNER ── */
+  .print-method-title{
+    display:flex!important;align-items:center;gap:12px;
+    background:linear-gradient(90deg,#1a3a6e,#1565c0)!important;
+    color:#fff!important;padding:10px 18px!important;
+    font-size:14px!important;font-weight:700!important;
+    margin:0 0 12px!important;border-radius:0!important;
+    page-break-after:avoid
+  }
+  .print-method-num{
+    background:rgba(255,255,255,.25);border-radius:50%;
+    width:26px;height:26px;display:flex;align-items:center;justify-content:center;
+    font-size:12px;font-weight:800;flex-shrink:0
+  }
+
+  /* ── CARDS ── */
+  .cards{display:grid!important;grid-template-columns:repeat(4,1fr)!important;
+    gap:6px!important;margin:0 18px 8px!important}
+  .card{background:#f0f5ff!important;border:1px solid #c8d8f0!important;
+    border-radius:6px!important;padding:10px 14px!important}
+  .clbl{color:#4a6080!important;font-size:9px!important;font-weight:600!important;
+    text-transform:uppercase!important;letter-spacing:.5px}
+  .cval{font-size:18px!important;font-weight:800!important}
+  .cb{color:#1565c0!important}.cg{color:#1b5e20!important}
+  .cr{color:#b71c1c!important}.co{color:#e65100!important}
+  .card-unit,.cu{color:#607080!important;font-size:10px!important}
+
+  /* ── METHOD INFO BOX ── */
+  .minfo{
+    margin:0 18px 6px!important;background:#f8faff!important;
+    border:1px solid #c8d8f0!important;border-left:4px solid #1565c0!important;
+    border-radius:6px!important;padding:8px 14px!important;
+    font-size:11px!important;color:#2c3e50!important;line-height:1.65!important
+  }
+  .minfo strong{color:#1a237e!important}
+
+  /* ── FORMULA BOX ── */
+  .mform{
+    margin:0 18px 7px!important;background:#1a237e!important;
+    color:#90caf9!important;border:none!important;border-radius:6px!important;
+    padding:6px 14px!important;font-size:11px!important;
+    letter-spacing:.3px!important
+  }
+
+  /* ── CHART CARD ── */
+  .chcard{
+    margin:0 18px 16px!important;background:#fff!important;
+    border:1px solid #c8d8f0!important;border-radius:8px!important;
+    padding:14px 16px!important;break-inside:avoid!important;
+    page-break-inside:avoid!important
+  }
+  .chbox{height:260px!important}
+  .chtop{color:#445!important;font-size:11px!important;margin-bottom:10px!important}
+  .tag{font-size:9px!important;font-weight:700!important}
+  .tok{background:#e8f5e9!important;color:#1b5e20!important;border-color:#4caf50!important}
+  .twr{background:#ffebee!important;color:#b71c1c!important;border-color:#ef5350!important}
+
+  /* ── SUMMARY PAGE ── */
+  .chcard canvas{max-height:200px!important}
+  .sumt th{background:#1a3a6e!important;color:#fff!important;
+    padding:7px 10px!important;font-size:10px!important}
+  .sumt td{padding:7px 10px!important;font-size:11px!important;
+    border-bottom:1px solid #e0e8f0!important}
+  .sumt tr:nth-child(even) td{background:#f5f8ff!important}
+  .badge{font-size:9px!important;padding:2px 8px!important;font-weight:700!important}
+  .bok{background:#e8f5e9!important;color:#1b5e20!important;border-color:#4caf50!important}
+  .bwr{background:#ffebee!important;color:#b71c1c!important;border-color:#ef5350!important}
+
+  /* ── FOOTER ── */
+  .print-footer{display:block!important;text-align:center;font-size:9px;
+    color:#888;margin:4px 18px;padding-top:4px;border-top:1px solid #ddd}
+
+  /* ── PAGE NUMBERS ── */
+  @page{margin:12mm 10mm;size:A4}
+}
+.print-method-title{display:none}
+.print-report-meta{display:none}
+.print-footer{display:none}
+</style>
+</head>
+<body>
+<div class="app">
+
+<header>
+  <div style="display:flex;align-items:center">
+    <button class="menu-btn" onclick="toggleSidebar()">☰</button>
+    <div class="htitle"><span class="pulse"></span> Pile Load Test — Interpreter</div>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <span class="hbadge" id="hbadge-text">9 Methods · Fellenius</span>
+    <button id="printbtn" onclick="printReport()" style="display:none;padding:5px 14px;background:#3fb950;color:#000;border:none;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;">🖨 Print</button>
+  </div>
+</header>
+
+<!-- SIDEBAR -->
+<div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
+<div class="sidebar" id="sidebar">
+  <div class="sec">
+    <div class="sec-t">Pile Properties</div>
+    <div class="g2">
+      <div class="f"><label>Diameter D (m)</label><input type="number" id="diam" value="1.5" step="0.1" min="0.1"></div>
+      <div class="f"><label>Length L (m)</label><input type="number" id="plen" value="30" step="1" min="1"></div>
+      <div class="f"><label>Ec (MPa)</label><input type="number" id="ec" value="28200" step="100"></div>
+      <div class="f"><label>Factor of Safety (FS)</label><input type="number" id="wload" value="2" step="0.1" min="1"></div>
+    </div>
+    <div class="f" style="margin-top:6px"><label>Pile Type</label>
+      <select id="ptype"><option value="bored">Bored Pile</option><option value="driven">Driven Pile</option></select>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="sec-t">Load–Settlement Data</div>
+    <div class="dtabs">
+      <div class="dtab act" onclick="switchTab('load')">Loading</div>
+      <div class="dtab" onclick="switchTab('unload')">Unloading</div>
+    </div>
+    <div class="tw">
+      <table class="dt">
+        <thead><tr><th>#</th><th>Load (Ton)</th><th>Settlement (mm)</th><th></th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <button class="addb" onclick="addRow()">+ Add Row</button>
+  </div>
+
+  <button class="runbtn" onclick="analyze()">⚡  Run All 9 Methods</button>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="welcome" id="welcome">
+    <svg width="56" height="56" viewBox="0 0 56 56"><rect x="3" y="36" width="7" height="17" rx="2" fill="#58a6ff"/><rect x="13" y="24" width="7" height="29" rx="2" fill="#3fb950"/><rect x="23" y="14" width="7" height="39" rx="2" fill="#bc8cff"/><rect x="33" y="6" width="7" height="47" rx="2" fill="#e3b341"/><rect x="43" y="18" width="7" height="35" rx="2" fill="#f85149"/><line x1="1" y1="54" x2="55" y2="54" stroke="#30363d" stroke-width="2"/></svg>
+    <h2>Enter data and run analysis</h2>
+    <p>Fill in pile properties and load–settlement readings in the sidebar, then click <strong style="color:var(--blue)">Run All 9 Methods</strong>.</p>
+  </div>
+  <div id="results">
+    <div class="mtabs" id="mtabs"></div>
+    <div id="panels"></div>
+  </div>
+</div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════
+   DEFAULT DATA  (Trial Pile No.2)
+═══════════════════════════════════════════ */
+const DEF_LOAD=[
+  [0,0],[150,0.26],[300,1.05],[450,2.38],[600,3.80],
+  [900,8.20],[1050,11.15],[1200,31.13],[1260,41.33],
+  [1320,51.75],[1380,63.24],[1440,70.63],[1500,74.50],
+  [1560,77.77],[1620,80.50],[1680,83.32],[1740,83.76],[1800,91.02]
+];
+const DEF_UNL=[[1350,90.71],[900,90.18],[450,87.66],[0,78.64]];
+
+let activeTab='load';
+let loadRows=DEF_LOAD.map(r=>[...r]);
+let unlRows=DEF_UNL.map(r=>[...r]);
+
+function getRows(){return activeTab==='load'?loadRows:unlRows;}
+function renderTable(){
+  const rows=getRows(),tb=document.getElementById('tbody');
+  tb.innerHTML='';
+  rows.forEach((r,i)=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td style="color:var(--text3);font-size:10px">${i+1}</td>
+      <td><input type="number" value="${r[0]}" step="10"
+        onchange="getRows()[${i}][0]=+this.value"></td>
+      <td><input type="number" value="${r[1]}" step="0.01"
+        onchange="getRows()[${i}][1]=+this.value"></td>
+      <td><button class="xb" onclick="delRow(${i})">×</button></td>`;
+    tb.appendChild(tr);
+  });
+}
+function addRow(){getRows().push([0,0]);renderTable();}
+function delRow(i){getRows().splice(i,1);renderTable();}
+function switchTab(t){
+  activeTab=t;
+  document.querySelectorAll('.dtab').forEach((el,i)=>
+    el.classList.toggle('act',(t==='load'&&i===0)||(t==='unload'&&i===1)));
+  renderTable();
+}
+
+/* ═══════════════════════ MATH ═══════════════════════ */
+function linReg(xs,ys){
+  const n=xs.length;if(n<2)return{m:0,b:0,r2:0};
+  let sx=0,sy=0,sxy=0,sx2=0;
+  for(let i=0;i<n;i++){sx+=xs[i];sy+=ys[i];sxy+=xs[i]*ys[i];sx2+=xs[i]**2;}
+  const d=n*sx2-sx**2;
+  if(Math.abs(d)<1e-14)return{m:0,b:sy/n,r2:0};
+  const m=(n*sxy-sx*sy)/d,b=(sy-m*sx)/n;
+  const mean=sy/n;
+  const ss=ys.reduce((a,v)=>a+(v-mean)**2,0);
+  const sr=ys.reduce((a,v,i)=>a+(m*xs[i]+b-v)**2,0);
+  return{m,b,r2:ss>0?Math.max(0,1-sr/ss):1};
+}
+
+/* elastic compression: P(Ton), L(m), E(MPa), A(m²) → mm */
+function elComp(P,L,E,A){return(P*9.81*L)/(E*1e3*A)*1000;}
+
+/* chart utils */
+const GR='rgba(255,255,255,0.035)',TC='#484f58';
+function kill(id){const c=Chart.getChart(id);if(c)c.destroy();}
+function opts(xl,yl,revY=false,logX=false,logY=false){
+  const sc={
+    x:{type:logX?'logarithmic':'linear',
+       title:{display:true,text:xl,color:TC,font:{size:11}},
+       grid:{color:GR},ticks:{color:TC,maxRotation:45,autoSkip:false,font:{size:10}}},
+    y:{type:logY?'logarithmic':'linear',
+       title:{display:true,text:yl,color:TC,font:{size:11}},
+       grid:{color:GR},ticks:{color:TC,font:{size:10}},reverse:revY}
+  };
+  return{responsive:true,maintainAspectRatio:false,animation:{duration:350},
+    plugins:{legend:{display:false}},scales:sc};
+}
+function withLegend(o){return{...o,plugins:{...o.plugins,legend:{display:true,labels:{color:TC,font:{size:11},boxWidth:10,padding:10}}}};}
+
+/* ═══════════════════════════════════════════
+   COMPUTE ALL 9 METHODS
+═══════════════════════════════════════════ */
+function computeAll(P,S,D,Lp,Ec,WL){
+  const A=Math.PI*(D/2)**2;
+  const vi=P.map((_,i)=>i).filter(i=>P[i]>0&&S[i]>0);
+  const res=[];
+
+  /* ─────────────────────────────────────────
+     1. DAVISSON (1972)
+     Qu at: s = 3.81mm + D/120 + PL/(AE)
+     X-axis = Movement/Settlement (mm), Y-axis = Load (Ton)  ← per textbook Fig 9.8a
+  ───────────────────────────────────────── */
+  {
+    const off=3.81+D*1000/120; // mm
+    // davisson line: for each settlement value s, the corresponding load on the offset line
+    // s = off + P*L/(E*A)  →  P = (s - off) * E*A / L
+    const EA_over_L = Ec*1e3*A/Lp; // kN/m → need consistent units
+    // elComp(P,Lp,Ec,A) = P*9.81*Lp/(Ec*1e3*A)*1000 mm
+    // So P = s_elastic * Ec*1e3*A / (9.81*Lp*1000)  [Ton]
+    const Pmax_dav=Math.max(...P);
+    const davLineLoad = S.map(s=>{
+      const sEl=s-off; // elastic part of settlement
+      if(sEl<=0) return 0;
+      const val=sEl*Ec*1e3*A/(9.81*Lp*1000); // Ton
+      return Math.min(val, Pmax_dav*1.5); // cap to avoid huge values
+    });
+
+    // Find Qu: where S[i] >= off + elComp(P[i])
+    const davAtLoad=P.map(p=>off+elComp(p,Lp,Ec,A));
+    let Qu=P[P.length-1];
+    for(let i=1;i<P.length;i++){
+      if(S[i]>=davAtLoad[i]){
+        const f=(davAtLoad[i]-S[i-1])/(S[i]-S[i-1]);
+        Qu=P[i-1]+f*(P[i]-P[i-1]);break;
+      }
+    }
+    const Qa=Qu/2;
+    res.push({
+      name:'Davisson (1972)',short:'Davisson',Qu,Qa,FS:Qu/WL,
+      desc:'<strong>X-axis = Movement (mm), Y-axis = Load (Ton)</strong> — same as textbook Fig. 9.8(a).<br>Failure = intersection of load–settlement curve with Davisson offset line.<br>Offset = 3.81 mm + D/120 + elastic compression PL/(AE). Red dashed = Davisson line.',
+      form:'s_offset = 3.81 + D/120 + PL/AE  (mm)     Qa = Qu / 2',
+      chart(id){
+        kill(id);
+        // X = Settlement (mm), Y = Load (Ton)
+        // scatter/line with x=S, y=P for curve; x=S, y=davLineLoad for offset line
+        new Chart(document.getElementById(id),{type:'scatter',
+          data:{datasets:[
+            {label:'Load–Settlement',
+             data:S.map((s,i)=>({x:s,y:P[i]})),
+             borderColor:'#58a6ff',backgroundColor:'rgba(88,166,255,.06)',
+             showLine:true,tension:.3,pointRadius:3,borderWidth:2},
+            {label:'Davisson offset line',
+             data:S.map((s,i)=>({x:s,y:davLineLoad[i]})),
+             borderColor:'#f85149',borderDash:[7,4],
+             showLine:true,pointRadius:0,borderWidth:1.8,tension:0,
+             backgroundColor:'transparent'}
+          ]},
+          options:withLegend({responsive:true,maintainAspectRatio:false,animation:{duration:350},
+            plugins:{legend:{display:true,labels:{color:TC,font:{size:11},boxWidth:10,padding:10}}},
+            scales:{
+              x:{title:{display:true,text:'Movement  (mm)',color:TC,font:{size:11}},
+                 grid:{color:GR},ticks:{color:TC,font:{size:10}}},
+              y:{title:{display:true,text:'Load  (Ton)',color:TC,font:{size:11}},
+                 grid:{color:GR},ticks:{color:TC,font:{size:10},stepSize:100},
+                 min:0,max:Math.ceil((Math.max(...P)+200)/100)*100}
+            }})
+        });
+      }
+    });
+  }
+
+  /* ─────────────────────────────────────────
+     2. DE BEER  (Log–Log)
+     Per textbook Fig 9.8(c):
+     X-axis = Movement s (log scale)   ← horizontal
+     Y-axis = Load P (log scale)       ← vertical
+     Qu = load at slope kink
+  ───────────────────────────────────────── */
+  {
+    const validDB=vi.filter(i=>P[i]>0&&S[i]>0);
+    const lS=validDB.map(i=>Math.log10(S[i])); // X = log(movement)
+    const lP=validDB.map(i=>Math.log10(P[i])); // Y = log(load)
+    // Find kink: biggest change in slope on log(load) vs log(movement)
+    let Qu=P[validDB[Math.floor(validDB.length*.55)]];
+    let maxJ=0;
+    for(let k=2;k<lS.length-1;k++){
+      const s1=(lP[k]-lP[k-1])/(lS[k]-lS[k-1]);
+      const s2=(lP[k+1]-lP[k])/(lS[k+1]-lS[k]);
+      const jump=Math.abs(s2-s1);
+      if(jump>maxJ){maxJ=jump;Qu=P[validDB[k]];}
+    }
+    const Qa=Qu/2;
+    const Spts=validDB.map(i=>S[i]);
+    const Ppts=validDB.map(i=>P[i]);
+    res.push({
+      name:'De Beer (Log–Log)',short:'De Beer',Qu,Qa,FS:Qu/WL,
+      desc:'<strong>X-axis = Movement s (mm) — log scale &nbsp;|&nbsp; Y-axis = Load P (Ton) — log scale</strong><br>Textbook Fig. 9.8(c). Data plots as two straight lines on log–log scale. Qu = load at the kink (slope break between elastic & plastic regions).',
+      form:'Log-Log: X = Movement s,  Y = Load P  →  Qu at slope break     Qa = Qu/2',
+      chart(id){
+        kill(id);
+        new Chart(document.getElementById(id),{type:'scatter',
+          data:{datasets:[
+            {label:'Movement s  vs  Load P',
+             data:Spts.map((s,k)=>({x:s,y:Ppts[k]})),
+             borderColor:'#3fb950',backgroundColor:'rgba(63,185,80,.2)',
+             pointRadius:5,showLine:true,tension:0,borderWidth:2,
+             pointBackgroundColor:'#3fb950'}
+          ]},
+          options:{responsive:true,maintainAspectRatio:false,animation:{duration:350},
+            plugins:{legend:{display:true,labels:{color:TC,font:{size:11},boxWidth:10,padding:10}},
+              tooltip:{callbacks:{
+                title:c=>`Movement = ${(+c[0].parsed.x).toFixed(2)} mm`,
+                label:c=>`Load = ${(+c[0].parsed.y).toFixed(0)} Ton`}}},
+            scales:{
+              x:{type:'logarithmic',
+                 title:{display:true,text:'Movement  s  (mm)  — log scale',color:TC,font:{size:11}},
+                 grid:{color:GR},ticks:{color:TC,font:{size:10}}},
+              y:{type:'logarithmic',
+                 title:{display:true,text:'Load  P  (Ton)  — log scale',color:TC,font:{size:11}},
+                 grid:{color:GR},ticks:{color:TC,font:{size:10}}}
+            }}
+        });
+      }
+    });
+  }
+
+  /* ─────────────────────────────────────────
+     3. CHIN–KONDNER (1970/1971)
+     X-axis = Δ (settlement, mm)
+     Y-axis = Δ/Q  (mm/Ton)
+     Qu = 1 / slope of straight line
+  ───────────────────────────────────────── */
+  {
+    const xs=vi.map(i=>S[i]);         // Δ  (mm)
+    const ys=vi.map(i=>S[i]/P[i]);   // Δ/Q (mm/Ton)
+    // Use upper 55% of data for regression (line emerges after initial nonlinearity)
+    const h=Math.floor(xs.length*.45);
+    const {m:C1,b:C2}=linReg(xs.slice(h),ys.slice(h));
+    const Qu=C1>1e-9?1/C1:P[P.length-1]*1.5;
+    const Qa=Qu/2;
+    const yReg=xs.map(x=>C1*x+C2);
+    res.push({
+      name:'Chin–Kondner (1970)',short:'Chin–Kondner',Qu,Qa,FS:Qu/WL,
+      desc:'Plot <strong>Δ (settlement)</strong> on X-axis vs <strong>Δ/Q</strong> on Y-axis.<br>The points eventually form a straight line: Δ/Q = C₁·Δ + C₂. Slope C₁ = 1/Qu.<br><em>Note: Chin usually gives 20–40% higher Qu than Davisson.</em>',
+      form:'Δ/Q = C₁·Δ + C₂     →     Qu = 1/C₁     →     Qa = Qu/2',
+      chart(id){
+        kill(id);
+        new Chart(document.getElementById(id),{type:'line',
+          data:{labels:xs.map(v=>v.toFixed(1)),datasets:[
+            {label:'Δ/Q vs Δ',data:ys,borderColor:'#bc8cff',
+             backgroundColor:'rgba(188,140,255,.06)',tension:0,pointRadius:4,borderWidth:2,
+             pointBackgroundColor:'#bc8cff'},
+            {label:'Linear fit  (slope = 1/Qu)',data:yReg,borderColor:'#e3b341',
+             borderDash:[6,4],pointRadius:0,borderWidth:1.8,backgroundColor:'transparent'}
+          ]},
+          options:withLegend(opts('Movement  Δ  (mm)','Δ/Q  (mm/Ton)'))
+        });
+      }
+    });
+  }
+
+  /* ─────────────────────────────────────────
+     4. BRINCH HANSEN 90% criterion  (Fellenius 1980)
+     Standard Load–Settlement plot.
+     Criterion: Qu is the load where Δu = 2 × Δ(0.9Qu)
+     i.e. settlement at Qu = twice the settlement at 90% of Qu
+     Procedure: iterate Qu until the criterion is satisfied.
+     Interpolate S from P-S curve using hyperbolic fit: Q = Δ/(C1Δ+C2)
+  ───────────────────────────────────────── */
+  {
+    // Fit hyperbolic: Δ/Q = C1·Δ + C2  (Chin-type but use all points)
+    const xsH=vi.map(i=>S[i]), ysH=vi.map(i=>S[i]/P[i]);
+    const hh=Math.floor(xsH.length*.4);
+    const {m:C1h,b:C2h}=linReg(xsH.slice(hh),ysH.slice(hh));
+    // Hyperbolic curve: Q(Δ) = Δ/(C1h·Δ + C2h)
+    const Qhyp = d => C1h>0&&C2h>0 ? d/(C1h*d+C2h) : 0;
+    const Dhyp = q => C1h>0&&C2h>0&&(C1h*q<1) ? C2h*q/(1-C1h*q) : 0; // inverse: Δ(Q)
+
+    // Interpolate S at a given P from actual data
+    const interpD=(Ptarget)=>{
+      if(Ptarget<=0) return 0;
+      for(let i=1;i<P.length;i++){
+        if(P[i]>=Ptarget){
+          const f=(Ptarget-P[i-1])/(P[i]-P[i-1]);
+          return S[i-1]+f*(S[i]-S[i-1]);
+        }
+      }
+      // extrapolate via hyperbolic
+      return Dhyp(Ptarget);
+    };
+
+    // Iterate: find Qu where Δ(Qu) = 2 × Δ(0.9·Qu)
+    let Qu=P[P.length-1]*1.1, Du=0;
+    const Pmax=P[P.length-1];
+    for(let q=Pmax*0.5; q<=Pmax*3; q+=Pmax*0.005){
+      const d_qu   = interpD(q);
+      const d_90qu = interpD(0.9*q);
+      if(d_qu>0 && d_90qu>0 && Math.abs(d_qu - 2*d_90qu) < d_qu*0.05){
+        Qu=q; Du=d_qu; break;
+      }
+    }
+    // If not converged via data, use hyperbolic asymptote / 80% criterion fallback
+    if(Qu===P[P.length-1]*1.1 && C1h>0){
+      Qu = C1h>0 ? 1/C1h : P[P.length-1];
+      Du = Dhyp(Qu*0.9)*2;
+    }
+    const Qa=Qu/2;
+    const Q90=Qu*0.9;
+    const D_Q90=interpD(Q90);
+    const Du_final=D_Q90*2; // Δu = 2×Δ(0.9Qu)
+
+    // Build smooth hyperbolic curve for display
+    const Pplot=[], Splot=[];
+    const nPts=60;
+    for(let k=0;k<=nPts;k++){
+      const dv=(Math.max(...S)*1.3)*k/nPts;
+      const qv=Qhyp(dv);
+      if(qv>0&&qv<Qu*1.5){Splot.push(dv);Pplot.push(qv);}
+    }
+
+    res.push({
+      name:'Brinch Hansen 90%',short:'BH 90%',Qu:+Qu.toFixed(1),Qa:+Qa.toFixed(1),FS:+(Qu/WL).toFixed(2),
+      desc:'<strong>X-axis = Movement Δ (mm), Y-axis = Load P (Ton)</strong> — textbook Fig. 9.8(d).<br>Standard Load–Settlement plot. Criterion: <strong>Δu = 2 × Δ(0.9·Qu)</strong><br>Yellow line = 90%×Qu | Cyan line = Δ at 90%×Qu | Green line = Qu | Purple line = Δu = 2×Δ(0.9Qu).',
+      form:'Find Qu where:  Δu = 2 × Δ(0.9·Qu)     →     Qa = Qu / 2',
+      chart(id){
+        kill(id);
+        const Pmx=Math.max(...P), Smx=Math.max(...S);
+        const ymx=Math.ceil((Pmx+200)/100)*100;
+        const xmx=Math.ceil((Smx+10)/10)*10;
+        new Chart(document.getElementById(id),{type:'scatter',
+          data:{datasets:[
+            {label:'Load–Settlement (measured)',
+             data:S.map((s,i)=>({x:s,y:P[i]})),
+             borderColor:'#f85149',backgroundColor:'rgba(248,81,73,.06)',
+             showLine:true,tension:.3,pointRadius:4,borderWidth:2,
+             pointBackgroundColor:'#f85149'},
+            {label:'Hyperbolic fit',
+             data:Splot.map((s,k)=>({x:s,y:Pplot[k]})),
+             borderColor:'rgba(248,81,73,.35)',borderDash:[3,3],
+             showLine:true,pointRadius:0,borderWidth:1.2,backgroundColor:'transparent'},
+            {label:`90%×Qu = ${Q90.toFixed(0)} T`,
+             data:[{x:0,y:Q90},{x:D_Q90,y:Q90}],
+             borderColor:'#e3b341',borderDash:[5,3],showLine:true,
+             pointRadius:0,borderWidth:1.8,backgroundColor:'transparent'},
+            {label:`Δ(0.9Qu) = ${D_Q90.toFixed(1)} mm`,
+             data:[{x:D_Q90,y:0},{x:D_Q90,y:Q90}],
+             borderColor:'#79c0ff',borderDash:[5,3],showLine:true,
+             pointRadius:0,borderWidth:1.8,backgroundColor:'transparent'},
+            {label:`Qu = ${Qu.toFixed(0)} T`,
+             data:[{x:0,y:Qu},{x:Du_final,y:Qu}],
+             borderColor:'#56d364',borderDash:[8,4],showLine:true,
+             pointRadius:0,borderWidth:2,backgroundColor:'transparent'},
+            {label:`Δu = 2×Δ(0.9Qu) = ${Du_final.toFixed(1)} mm`,
+             data:[{x:Du_final,y:0},{x:Du_final,y:Qu}],
+             borderColor:'#bc8cff',borderDash:[8,4],showLine:true,
+             pointRadius:0,borderWidth:2,backgroundColor:'transparent'}
+          ]},
+          options:{responsive:true,maintainAspectRatio:false,animation:{duration:350},
+            plugins:{legend:{display:true,labels:{color:TC,font:{size:10},boxWidth:10,padding:6}}},
+            scales:{
+              x:{title:{display:true,text:'Movement  Δ  (mm)',color:TC,font:{size:11}},
+                 grid:{color:GR},ticks:{color:TC,font:{size:10}},min:0,max:xmx},
+              y:{title:{display:true,text:'Load  P  (Ton)',color:TC,font:{size:11}},
+                 grid:{color:GR},ticks:{color:TC,font:{size:10},stepSize:100},
+                 min:0,max:ymx}
+            }}
+        });
+      }
+    });
+  }
+
+  /* ─────────────────────────────────────────
+     5. BRINCH HANSEN 80% criterion
+     X-axis = Δ (mm)
+     Y-axis = √Δ / Q   (same plot as 90%!)
+     But Qu = 1 / (2√(C₁·C₂))  &  Δu = √(C₂/C₁)
+     Criterion: Δu = 4 × Δ at 0.8Qu
+  ───────────────────────────────────────── */
+  {
+    const xs=vi.map(i=>S[i]);
+    const ys=vi.map(i=>Math.sqrt(S[i])/P[i]);
+    const h=Math.floor(xs.length*.4);
+    const {m:C1,b:C2}=linReg(xs.slice(h),ys.slice(h));
+    const Qu=(C1>1e-12&&C2>1e-12)?1/(2*Math.sqrt(C1*C2)):P[P.length-1];
+    const Du=(C1>1e-12&&C2>1e-12)?Math.sqrt(C2/C1):0;
+    const Qa=Qu/2;
+    const yReg=xs.map(x=>C1*x+C2);
+    res.push({
+      name:'Brinch Hansen 80%',short:'BH 80%',Qu,Qa,FS:Qu/WL,
+      desc:'Same plot as 90%: <strong>Δ</strong> on X-axis vs <strong>√Δ / Q</strong> on Y-axis.<br>Fit line: √Δ/Q = C₁·Δ + C₂.<br>Qu = 1/(2√(C₁·C₂)) &nbsp;|&nbsp; Δu = √(C₂/C₁)<br>Criterion: Δu = 4 × Δ at 0.8Qu.',
+      form:'√Δ/Q = C₁·Δ + C₂     →     Qu = 1/(2√(C₁·C₂))     →     Qa = Qu/2',
+      chart(id){
+        kill(id);
+        new Chart(document.getElementById(id),{type:'line',
+          data:{labels:xs.map(v=>v.toFixed(1)),datasets:[
+            {label:'√Δ/Q vs Δ',data:ys,borderColor:'#e3b341',
+             backgroundColor:'rgba(227,179,65,.06)',tension:0,pointRadius:4,borderWidth:2,
+             pointBackgroundColor:'#e3b341'},
+            {label:'Linear fit',data:yReg,borderColor:'#56d364',
+             borderDash:[6,4],pointRadius:0,borderWidth:1.8,backgroundColor:'transparent'}
+          ]},
+          options:withLegend(opts('Movement  Δ  (mm)','√Δ / Q'))
+        });
+      }
+    });
+  }
+
+  /* ─────────────────────────────────────────
+     6. VAN DER VEEN (1953)
+     X-axis = Δ (mm)
+     Y-axis = ln(1 − Q/Qu)
+     Iterate Qu until plot is straight (max R²)
+  ───────────────────────────────────────── */
+  {
+    let best={r2:-1,Qu:P[P.length-1]*1.1,m:0,b:0,xs:[],ys:[]};
+    const Pm=P[P.length-1];
+    for(let Qu=Pm*.7;Qu<=Pm*4;Qu+=Pm*.004){
+      const idx=vi.filter(i=>P[i]<Qu*.9999);
+      if(idx.length<4)continue;
+      const xs=idx.map(i=>S[i]);
+      const ys=idx.map(i=>Math.log(1-P[i]/Qu));
+      const {m,b,r2}=linReg(xs,ys);
+      if(m<0&&r2>best.r2)best={r2,Qu,m,b,xs,ys};
+    }
+    const Qu=best.Qu,Qa=Qu/2;
+    const yReg=best.xs.map(x=>best.m*x+best.b);
+    res.push({
+      name:'Van der Veen (1953)',short:'Van der Veen',Qu,Qa,FS:Qu/WL,
+      desc:'Plot <strong>Δ</strong> on X-axis vs <strong>ln(1 − Q/Qu)</strong> on Y-axis.<br>Try different Qu values until the plot forms a straight line (maximise R²).<br>Best R² = '+best.r2.toFixed(4),
+      form:'ln(1 − Q/Qu) = −a·Δ     →     Iterate Qu (max R²)     →     Qa = Qu/2',
+      chart(id){
+        kill(id);
+        new Chart(document.getElementById(id),{type:'line',
+          data:{labels:best.xs.map(v=>v.toFixed(1)),datasets:[
+            {label:`ln(1−Q/Qu)  [Qu = ${Qu.toFixed(0)} T]`,data:best.ys,
+             borderColor:'#f7934f',backgroundColor:'rgba(247,147,79,.06)',
+             tension:0,pointRadius:4,borderWidth:2,pointBackgroundColor:'#f7934f'},
+            {label:`Best-fit line  R² = ${best.r2.toFixed(3)}`,data:yReg,
+             borderColor:'#58a6ff',borderDash:[6,4],pointRadius:0,borderWidth:1.8,
+             backgroundColor:'transparent'}
+          ]},
+          options:withLegend(opts('Movement  Δ  (mm)','ln(1 − Q / Qu)'))
+        });
+      }
+    });
+  }
+
+  /* ─────────────────────────────────────────
+     7. FULLER & HOY (1970) — per textbook Fig 9.9(c)
+     X-axis = Movement Δ (mm)
+     Y-axis = Load P (Ton)
+     Elastic line = initial slope of load-settlement curve (from origin)
+     Qu = where a tangent PARALLEL to elastic line touches the curve
+     i.e. find the point where local slope dP/dΔ = elastic slope
+  ───────────────────────────────────────── */
+  {
+    const Pmx=Math.max(...P), Smx=Math.max(...S);
+    // Elastic slope = initial dP/dΔ from first few elastic points
+    const nEl=Math.max(3,Math.floor(vi.length*0.2));
+    let elSlopeNum=0,elSlopeDen=0;
+    vi.slice(0,nEl).forEach(i=>{elSlopeNum+=S[i]*P[i];elSlopeDen+=S[i]*S[i];});
+    const elSlope=elSlopeDen>0?elSlopeNum/elSlopeDen:P[nEl-1]/S[nEl-1]; // Ton/mm through origin
+
+    // Find Qu: point where local slope of curve ≈ elSlope (tangent parallel to elastic line)
+    // i.e. dP/dΔ drops to equal elSlope from above
+    let QuIdx=vi[vi.length-1];
+    for(let i=2;i<P.length-1;i++){
+      const dS=S[i]-S[i-1],dP=P[i]-P[i-1];
+      if(dS>0&&dP/dS<=elSlope){QuIdx=i;break;}
+    }
+    const Qu=P[QuIdx], QuS=S[QuIdx];
+    const Qa=Qu/2;
+
+    // Elastic line through origin: P = elSlope * S
+    // Parallel tangent through (QuS, Qu): P = elSlope*(S-QuS) + Qu
+    const xMax=Math.ceil((Smx*1.15)/10)*10;
+    const yMax=Math.ceil((Pmx+200)/100)*100;
+    const elPts=[{x:0,y:0},{x:xMax,y:elSlope*xMax}];
+    // Parallel tangent — draw from a bit before QuS to a bit after
+    const tStart=Math.max(0,QuS-Smx*0.3);
+    const tEnd=Math.min(xMax,QuS+Smx*0.3);
+    const parPts=[{x:tStart,y:elSlope*(tStart-QuS)+Qu},{x:tEnd,y:elSlope*(tEnd-QuS)+Qu}];
+
+    res.push({
+      name:'Fuller & Hoy (1970)',short:'Fuller–Hoy',Qu,Qa,FS:Qu/WL,
+      desc:'<strong>X-axis = Movement Δ (mm), Y-axis = Load P (Ton)</strong> — textbook Fig. 9.9(c).<br>Qu = load where the tangent to the curve is <strong>parallel to the initial elastic line</strong>.<br>• Blue dashed = elastic line (through origin)<br>• Yellow dashed = parallel tangent at Qu<br>• Green dot = Qu point on curve.',
+      form:'Elastic slope = initial dP/dΔ  →  Qu where curve tangent ∥ elastic line  →  Qa = Qu/2',
+      chart(id){
+        kill(id);
+        new Chart(document.getElementById(id),{type:'scatter',
+          data:{datasets:[
+            {label:'Load–Settlement',
+             data:S.map((s,i)=>({x:s,y:P[i]})),
+             borderColor:'#e3b341',backgroundColor:'rgba(227,179,65,.06)',
+             showLine:true,tension:.3,pointRadius:3,borderWidth:2,
+             pointBackgroundColor:'#e3b341'},
+            {label:'Elastic line (through origin)',
+             data:elPts,
+             borderColor:'#79c0ff',borderDash:[7,4],showLine:true,
+             pointRadius:0,borderWidth:2,backgroundColor:'transparent'},
+            {label:`Parallel tangent at Qu = ${Qu.toFixed(0)} T`,
+             data:parPts,
+             borderColor:'#e3b341',borderDash:[5,3],showLine:true,
+             pointRadius:0,borderWidth:2,backgroundColor:'transparent'},
+            {label:`Qu = ${Qu.toFixed(0)} Ton`,
+             data:[{x:QuS,y:Qu}],
+             borderColor:'#56d364',backgroundColor:'#56d364',
+             showLine:false,pointRadius:10,pointStyle:'circle',
+             pointBorderColor:'#fff',pointBorderWidth:2}
+          ]},
+          options:{responsive:true,maintainAspectRatio:false,animation:{duration:350},
+            plugins:{legend:{display:true,labels:{color:TC,font:{size:11},boxWidth:10,padding:8}}},
+            scales:{
+              x:{title:{display:true,text:'Movement  Δ  (mm)',color:TC,font:{size:11}},
+                 grid:{color:GR},ticks:{color:TC,font:{size:10}},min:0,max:xMax},
+              y:{title:{display:true,text:'Load  P  (Ton)',color:TC,font:{size:11}},
+                 grid:{color:GR},ticks:{color:TC,font:{size:10},stepSize:100},
+                 min:0,max:yMax}
+            }}
+        });
+      }
+    });
+  }
+
+  /* ─────────────────────────────────────────
+     8. MAZURKIEWICZ (1972)
+     X-axis = Load (Ton), Y-axis = Settlement (mm) ↓
+     Correct procedure per textbook Fig 9.9(b):
+       1. Pick EQUAL LOAD intervals on P-axis
+       2. From each Pi, draw VERTICAL line UP to the curve → get Si
+       3. From that point (Pi, Si) draw HORIZONTAL line to P-axis → Pi on x-axis
+       4. From that Pi on x-axis, draw 45° line to next construction line
+       5. The intersections converge → Qu
+     Numerically: project each (Pi,Si) along 45° → x-intercept = Pi + Si*(Prange/Srange)
+     Then fit line through x-intercepts → extrapolate for Qu
+  ───────────────────────────────────────── */
+  {
+    const nStep=7;
+    const Pmax=P[P.length-1];
+    const pStep=Pmax/nStep;
+
+    // interpolate S at a given P value
+    const interpS=(Ptarget)=>{
+      for(let i=1;i<P.length;i++){
+        if(P[i]>=Ptarget){
+          const f=(Ptarget-P[i-1])/(P[i]-P[i-1]);
+          return S[i-1]+f*(S[i]-S[i-1]);
+        }
+      }
+      return S[S.length-1];
+    };
+
+    // Build points at equal load intervals
+    const mazPts=[];
+    for(let k=1;k<nStep;k++){
+      const Pi=k*pStep;
+      const Si=interpS(Pi);
+      if(Si>0&&isFinite(Si)) mazPts.push({px:Pi,sy:Si});
+    }
+
+    // 45° construction: from point (Pi, Si) on curve,
+    // the x-intercept on the load axis = Pi + Si * scale
+    // where scale = Pmax / Smax (to normalise units)
+    const Smax=Math.max(...S);
+    const scale=Pmax/Smax;
+    const xInts=mazPts.map(pt=>pt.px + pt.sy*scale);
+
+    // Fit straight line through (i, xInts[i]) → extrapolate where y-intercept ~ Qu
+    // Or: draw line through last few x-intercepts → converge to Qu
+    // Standard: average of x-intercepts after they stabilise (last half)
+    const half=Math.floor(xInts.length/2);
+    const stable=xInts.slice(half);
+    const Qu=stable.length>0?stable.reduce((a,v)=>a+v,0)/stable.length:Pmax;
+    const Qa=Qu/2;
+
+    res.push({
+      name:'Mazurkiewicz (1972)',short:'Mazurkiewicz',Qu,Qa,FS:Qu/WL,
+      desc:'<strong>X-axis = Load (Ton), Y-axis = Settlement (mm) ↓</strong> — same as textbook Fig. 9.9(b).<br>Select <strong>equal load intervals</strong> on X-axis. From each load, go up to the curve → horizontal to X-axis → 45° line to next vertical. The intersections converge to Qu.<br>Pink crosses = construction points at equal load intervals.',
+      form:'Equal P-intervals → verticals to curve → 45° construction → x-axis intersections → Qu',
+      chart(id){
+        kill(id);
+        // Textbook Fig 9.9(b): X=Movement(mm), Y=Load(Ton)
+        // Equal load intervals → verticals to curve → horizontals → 45° lines
+        const Smax2=Math.max(...S);
+        const Pmax2=Math.max(...P);
+        // Build 45° construction line segments
+        // For each point (Si, Pi): draw vertical down to x-axis at Si → then 45° line
+        // On this plot (X=movement, Y=load): 45° means dY/dX = Pmax2/Smax2 (scale)
+        const lineDS=[{label:'Load–Settlement',
+          data:S.map((s,i)=>({x:s,y:P[i]})),
+          borderColor:'#56d364',backgroundColor:'rgba(86,211,100,.06)',
+          showLine:true,tension:.3,pointRadius:3,borderWidth:2,
+          pointBackgroundColor:'#56d364'}];
+        // Add 45° construction lines from each (Si,0) going up-left with slope=Pmax2/Smax2
+        const mSlope=Pmax2/Smax2;
+        mazPts.forEach((pt,k)=>{
+          // vertical line from x-axis (Si,0) up to curve point (Si, Pi)
+          lineDS.push({
+            label:k===0?'45° construction':undefined,
+            data:[{x:pt.sy,y:0},{x:pt.sy,y:pt.px}],
+            borderColor:'rgba(247,120,186,.6)',borderDash:[3,3],
+            showLine:true,pointRadius:0,borderWidth:1.2,backgroundColor:'transparent'});
+          // 45° line from (Si, Pi) going left toward y-axis
+          const xEnd=pt.sy-pt.px/mSlope;
+          lineDS.push({
+            label:undefined,
+            data:[{x:pt.sy,y:pt.px},{x:Math.max(0,xEnd),y:Math.max(0,pt.px-mSlope*pt.sy)}],
+            borderColor:'rgba(247,120,186,.9)',borderDash:[4,3],
+            showLine:true,pointRadius:0,borderWidth:1.5,backgroundColor:'transparent'});
+        });
+        // Construction points
+        lineDS.push({label:'Construction pts (equal ΔP)',
+          data:mazPts.map(pt=>({x:pt.sy,y:pt.px})),
+          borderColor:'#f778ba',backgroundColor:'#f778ba',
+          showLine:false,pointRadius:7,pointStyle:'crossRot',
+          pointBorderColor:'#f778ba',pointBorderWidth:2.5});
+        new Chart(document.getElementById(id),{type:'scatter',
+          data:{datasets:lineDS},
+          options:{responsive:true,maintainAspectRatio:false,animation:{duration:350},
+            plugins:{legend:{display:true,labels:{color:TC,font:{size:11},boxWidth:10,padding:8,
+              filter:i=>i.text!==undefined}}},
+            scales:{
+              x:{title:{display:true,text:'Movement  Δ  (mm)',color:TC,font:{size:11}},
+                 grid:{color:GR},ticks:{color:TC,font:{size:10}},
+                 min:0,max:Math.ceil((Math.max(...S)+10)/10)*10},
+              y:{title:{display:true,text:'Load  P  (Ton)',color:TC,font:{size:11}},
+                 grid:{color:GR},
+                 ticks:{color:TC,font:{size:10},stepSize:100},
+                 min:0,max:Math.ceil((Math.max(...P)+200)/100)*100}
+            }}
+        });
+      }
+    });
+  }
+
+  /* ─────────────────────────────────────────
+     9. BUTLER & HOY (1977) — Double-Tangent
+     X-axis = Settlement Δ (mm)
+     Y-axis = Load P (Ton)
+     Tangent 1: line from origin parallel to initial curve portion
+     Tangent 2: line with slope = 0.05 in/ton = 1.27 mm/ton tangent to final curve
+     Qu = intersection of Tangent 1 and Tangent 2
+  ───────────────────────────────────────── */
+  {
+    const Pmx=Math.max(...P), Smx=Math.max(...S);
+
+    // Tangent 1: from origin, slope = initial elastic slope of curve
+    // Use first 3-4 points that are clearly elastic (small settlement)
+    const n1=Math.max(3,Math.floor(vi.length*0.2));
+    const xs1=vi.slice(0,n1).map(i=>S[i]);
+    const ys1=vi.slice(0,n1).map(i=>P[i]);
+    // Force through origin: slope = sum(xi*yi)/sum(xi^2)
+    let num1=0,den1=0;
+    xs1.forEach((x,k)=>{num1+=x*ys1[k];den1+=x*x;});
+    const m1=den1>0?num1/den1:ys1[ys1.length-1]/xs1[xs1.length-1];
+    // Tangent 1 passes through origin: P = m1 * S
+
+    // Tangent 2: slope = 0.05 in/ton in P/S units = Ton/mm
+    // dP/dS = 0.05 in/ton → dS/dP = 0.05 in/ton → dS = 0.05*25.4 mm per ton
+    // So dP/dS = 1/(0.05*25.4) Ton/mm ≈ 0.787 Ton/mm
+    const slope2=1/(0.05*25.4); // Ton/mm
+    // Find anchor: last point where actual curve slope >= slope2
+    let anch=vi[vi.length-1];
+    for(let k=P.length-2;k>=1;k--){
+      const dS=S[k]-S[k-1],dP=P[k]-P[k-1];
+      if(dS>0&&dP/dS>=slope2){anch=k;break;}
+    }
+    // Tangent 2: through (S[anch], P[anch]) with slope2
+    const b2=P[anch]-slope2*S[anch];
+
+    // Intersection: m1*x = slope2*x + b2 → x = b2/(m1-slope2)
+    const denom=m1-slope2;
+    let xInt=0,QuFinal=0;
+    if(Math.abs(denom)>1e-6){
+      xInt=b2/denom; // settlement at intersection
+      QuFinal=m1*xInt; // load at intersection (Tangent1 passes through origin)
+    } else {
+      xInt=S[anch]; QuFinal=P[anch];
+    }
+    QuFinal=Math.max(0,Math.min(QuFinal,Pmx*2));
+    const Qa=QuFinal/2;
+
+    // Chart extents — clamp lines to data range
+    const xMax=Math.ceil((Smx+10)/10)*10;
+    const yMax=Math.ceil((Pmx+200)/100)*100;
+    // Only draw lines within visible range
+    const t1pts=[{x:0,y:0},{x:Math.min(xMax,xInt*1.3),y:m1*Math.min(xMax,xInt*1.3)}];
+    const t2xStart=Math.max(0,xInt*0.2);
+    const t2pts=[{x:t2xStart,y:slope2*t2xStart+b2},{x:Math.min(xMax,xInt*1.5),y:slope2*Math.min(xMax,xInt*1.5)+b2}];
+
+    res.push({
+      name:'Butler & Hoy (1977)',short:'Butler–Hoy',
+      Qu:+QuFinal.toFixed(1),Qa:+Qa.toFixed(1),FS:+(QuFinal/WL).toFixed(2),
+      desc:'<strong>X-axis = Settlement Δ (mm), Y-axis = Load P (Ton)</strong> — textbook Fig. 9.9(c).<br>Qu = intersection of two tangents:<br>• <span style="color:#58a6ff">Tangent 1</span>: from origin, parallel to initial elastic portion<br>• <span style="color:#f85149">Tangent 2</span>: slope = 0.05 in/ton (1.27 mm/ton) tangent to final steep portion.',
+      form:'Qu at: T₁ (elastic, origin) ∩ T₂ (slope = 0.05 in/ton)     Qa = Qu/2',
+      chart(id){
+        kill(id);
+        new Chart(document.getElementById(id),{type:'scatter',
+          data:{datasets:[
+            {label:'Load–Settlement',
+             data:S.map((s,i)=>({x:s,y:P[i]})),
+             borderColor:'#79c0ff',backgroundColor:'rgba(121,192,255,.06)',
+             showLine:true,tension:.3,pointRadius:4,borderWidth:2,
+             pointBackgroundColor:'#79c0ff'},
+            {label:'Tangent 1 — initial elastic (from origin)',
+             data:t1pts,
+             borderColor:'#58a6ff',borderDash:[7,4],showLine:true,
+             pointRadius:0,borderWidth:2,backgroundColor:'transparent'},
+            {label:'Tangent 2 — slope 0.05 in/ton',
+             data:t2pts,
+             borderColor:'#f85149',borderDash:[5,3],showLine:true,
+             pointRadius:0,borderWidth:2,backgroundColor:'transparent'},
+            {label:`Qu = ${QuFinal.toFixed(0)} Ton`,
+             data:[{x:xInt,y:0},{x:xInt,y:QuFinal}],
+             borderColor:'#56d364',borderDash:[4,4],showLine:true,
+             pointRadius:0,borderWidth:1.5,backgroundColor:'transparent'}
+          ]},
+          options:{responsive:true,maintainAspectRatio:false,animation:{duration:350},
+            plugins:{legend:{display:true,labels:{color:TC,font:{size:11},boxWidth:10,padding:8}}},
+            scales:{
+              x:{title:{display:true,text:'Settlement  Δ  (mm)',color:TC,font:{size:11}},
+                 grid:{color:GR},ticks:{color:TC,font:{size:10}},min:0,max:xMax},
+              y:{title:{display:true,text:'Load  P  (Ton)',color:TC,font:{size:11}},
+                 grid:{color:GR},ticks:{color:TC,font:{size:10},stepSize:100},
+                 min:0,max:yMax}
+            }}
+        });
+      }
+    });
+  }
+
+  return res;
+}
+
+/* ═══════════════════════════════════════════
+   RENDER
+═══════════════════════════════════════════ */
+let _M=[],_WL=500;
+
+function analyze(){
+  const D=+document.getElementById('diam').value;
+  const Lp=+document.getElementById('plen').value;
+  const Ec=+document.getElementById('ec').value;
+  const WL=+document.getElementById('wload').value;
+  _WL=WL;
+  const raw=loadRows.filter(r=>r[0]>=0&&r[1]>=0).sort((a,b)=>a[0]-b[0]);
+  if(raw.length<5){alert('Please enter at least 5 data points.');return;}
+  const P=raw.map(r=>r[0]),S=raw.map(r=>r[1]);
+  _M=computeAll(P,S,D,Lp,Ec,WL);
+
+  document.getElementById('welcome').style.display='none';
+  document.getElementById('results').style.display='block';
+  document.getElementById('printbtn').style.display='block';
+
+  // tabs
+  const te=document.getElementById('mtabs');te.innerHTML='';
+  _M.forEach((m,i)=>{
+    const t=document.createElement('div');
+    t.className='mtab'+(i===0?' act':'');
+    t.textContent=m.short;t.onclick=()=>showM(i);
+    te.appendChild(t);
+  });
+  const st=document.createElement('div');
+  st.className='mtab stab';st.textContent='📊  Summary';
+  st.onclick=showSum;te.appendChild(st);
+
+  // panels
+  const pe=document.getElementById('panels');pe.innerHTML='';
+  _M.forEach((m,i)=>{
+    const d=document.createElement('div');
+    d.className='panel'+(i===0?' act':'');d.id='p'+i;
+    d.innerHTML=mHTML(m,i,WL);pe.appendChild(d);
+  });
+  const sd=document.createElement('div');
+  sd.className='panel';sd.id='psum';pe.appendChild(sd);
+  setTimeout(()=>_M[0].chart('ch0'),80);
+}
+
+function mHTML(m,i,WL){
+  const ok=m.FS>=WL;
+  const fc=m.FS>=2?'cg':m.FS>=1.5?'co':'cr';
+  return`<div class="minfo">${m.desc}</div>
+<div class="mform">${m.form}</div>
+<div class="cards">
+  <div class="card"><div class="clbl">Ultimate Load  Qu</div><div class="cval cb">${m.Qu.toFixed(0)}<span class="cu"> Ton</span></div></div>
+  <div class="card"><div class="clbl">Allowable Load  Qa = Qu/2</div><div class="cval ${ok?'cg':'cr'}">${m.Qa.toFixed(0)}<span class="cu"> Ton</span></div></div>
+  <div class="card"><div class="clbl">Factor of Safety  FS</div><div class="cval ${fc}">${m.FS.toFixed(2)}</div></div>
+  <div class="card"><div class="clbl">Design FS Required</div><div class="cval">${WL}<span class="cu"></span></div></div>
+</div>
+<div class="chcard">
+  <div class="chtop"><span>${m.name} — Plot</span>
+    <span class="tag ${ok?'tok':'twr'}">${ok?'✓ Acceptable':'⚠ Review'}</span></div>
+  <div class="chbox"><canvas id="ch${i}"></canvas></div>
+</div>`;
+}
+
+function showM(idx){
+  document.querySelectorAll('.mtab').forEach((t,i)=>t.classList.toggle('act',i===idx));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('act'));
+  document.getElementById('p'+idx).classList.add('act');
+  setTimeout(()=>_M[idx].chart('ch'+idx),40);
+}
+
+function showSum(){
+  document.querySelectorAll('.mtab').forEach(t=>t.classList.remove('act'));
+  document.querySelector('.stab').classList.add('act');
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('act'));
+  const el=document.getElementById('psum');el.classList.add('act');
+  const WL=_WL;
+  const Qs=_M.map(m=>m.Qa);
+  const avg=Qs.reduce((a,v)=>a+v,0)/Qs.length;
+  const mn=Math.min(...Qs),mx=Math.max(...Qs);
+  const C=['#58a6ff','#3fb950','#bc8cff','#f85149','#e3b341','#56d364','#f7934f','#f778ba','#79c0ff'];
+  el.innerHTML=`
+<div class="cards">
+  <div class="card"><div class="clbl">Average Qa</div><div class="cval cb">${avg.toFixed(0)}<span class="cu"> Ton</span></div></div>
+  <div class="card"><div class="clbl">Min Qa</div><div class="cval cr">${mn.toFixed(0)}<span class="cu"> Ton</span></div></div>
+  <div class="card"><div class="clbl">Max Qa</div><div class="cval cg">${mx.toFixed(0)}<span class="cu"> Ton</span></div></div>
+  <div class="card"><div class="clbl">Design FS Required</div><div class="cval">${WL}<span class="cu"></span></div></div>
+</div>
+<div class="chcard" style="margin-bottom:14px">
+  <div class="chtop"><span>Comparison — Qa from all 9 methods</span></div>
+  <div class="chbox" style="height:250px"><canvas id="chsum"></canvas></div>
+</div>
+<div class="chcard">
+  <div class="chtop"><span>Results Summary Table</span></div>
+  <table class="sumt">
+    <thead><tr><th>#</th><th>Method</th><th>Plot  (X vs Y)</th><th>Qu (Ton)</th><th>Qa (Ton)</th><th>FS</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td style="color:var(--text3)">1</td><td>Davisson</td><td style="color:var(--text2);font-size:10px">Load vs Settlement↓</td><td class="cb">${_M[0].Qu.toFixed(0)}</td><td style="color:${_M[0].FS>=WL?'var(--green)':'var(--red)'};font-weight:700">${_M[0].Qa.toFixed(0)}</td><td style="color:${_M[0].FS>=2?'var(--green)':_M[0].FS>=1.5?'var(--orange)':'var(--red)'}">${_M[0].FS.toFixed(2)}</td><td><span class="badge ${_M[0].FS>=WL?'bok':'bwr'}">${_M[0].FS>=WL?'OK ✓':'Review ⚠'}</span></td></tr>
+      <tr><td style="color:var(--text3)">2</td><td>De Beer</td><td style="color:var(--text2);font-size:10px">log P vs log s</td><td class="cb">${_M[1].Qu.toFixed(0)}</td><td style="color:${_M[1].FS>=WL?'var(--green)':'var(--red)'};font-weight:700">${_M[1].Qa.toFixed(0)}</td><td style="color:${_M[1].FS>=2?'var(--green)':_M[1].FS>=1.5?'var(--orange)':'var(--red)'}">${_M[1].FS.toFixed(2)}</td><td><span class="badge ${_M[1].FS>=WL?'bok':'bwr'}">${_M[1].FS>=WL?'OK ✓':'Review ⚠'}</span></td></tr>
+      <tr><td style="color:var(--text3)">3</td><td>Chin–Kondner</td><td style="color:var(--text2);font-size:10px">Δ vs Δ/Q</td><td class="cb">${_M[2].Qu.toFixed(0)}</td><td style="color:${_M[2].FS>=WL?'var(--green)':'var(--red)'};font-weight:700">${_M[2].Qa.toFixed(0)}</td><td style="color:${_M[2].FS>=2?'var(--green)':_M[2].FS>=1.5?'var(--orange)':'var(--red)'}">${_M[2].FS.toFixed(2)}</td><td><span class="badge ${_M[2].FS>=WL?'bok':'bwr'}">${_M[2].FS>=WL?'OK ✓':'Review ⚠'}</span></td></tr>
+      <tr><td style="color:var(--text3)">4</td><td>BH 90%</td><td style="color:var(--text2);font-size:10px">Δ vs √Δ/Q</td><td class="cb">${_M[3].Qu.toFixed(0)}</td><td style="color:${_M[3].FS>=WL?'var(--green)':'var(--red)'};font-weight:700">${_M[3].Qa.toFixed(0)}</td><td style="color:${_M[3].FS>=2?'var(--green)':_M[3].FS>=1.5?'var(--orange)':'var(--red)'}">${_M[3].FS.toFixed(2)}</td><td><span class="badge ${_M[3].FS>=WL?'bok':'bwr'}">${_M[3].FS>=WL?'OK ✓':'Review ⚠'}</span></td></tr>
+      <tr><td style="color:var(--text3)">5</td><td>BH 80%</td><td style="color:var(--text2);font-size:10px">Δ vs √Δ/Q</td><td class="cb">${_M[4].Qu.toFixed(0)}</td><td style="color:${_M[4].FS>=WL?'var(--green)':'var(--red)'};font-weight:700">${_M[4].Qa.toFixed(0)}</td><td style="color:${_M[4].FS>=2?'var(--green)':_M[4].FS>=1.5?'var(--orange)':'var(--red)'}">${_M[4].FS.toFixed(2)}</td><td><span class="badge ${_M[4].FS>=WL?'bok':'bwr'}">${_M[4].FS>=WL?'OK ✓':'Review ⚠'}</span></td></tr>
+      <tr><td style="color:var(--text3)">6</td><td>Van der Veen</td><td style="color:var(--text2);font-size:10px">Δ vs ln(1−Q/Qu)</td><td class="cb">${_M[5].Qu.toFixed(0)}</td><td style="color:${_M[5].FS>=WL?'var(--green)':'var(--red)'};font-weight:700">${_M[5].Qa.toFixed(0)}</td><td style="color:${_M[5].FS>=2?'var(--green)':_M[5].FS>=1.5?'var(--orange)':'var(--red)'}">${_M[5].FS.toFixed(2)}</td><td><span class="badge ${_M[5].FS>=WL?'bok':'bwr'}">${_M[5].FS>=WL?'OK ✓':'Review ⚠'}</span></td></tr>
+      <tr><td style="color:var(--text3)">7</td><td>Fuller & Hoy</td><td style="color:var(--text2);font-size:10px">Load vs Settlement↓</td><td class="cb">${_M[6].Qu.toFixed(0)}</td><td style="color:${_M[6].FS>=WL?'var(--green)':'var(--red)'};font-weight:700">${_M[6].Qa.toFixed(0)}</td><td style="color:${_M[6].FS>=2?'var(--green)':_M[6].FS>=1.5?'var(--orange)':'var(--red)'}">${_M[6].FS.toFixed(2)}</td><td><span class="badge ${_M[6].FS>=WL?'bok':'bwr'}">${_M[6].FS>=WL?'OK ✓':'Review ⚠'}</span></td></tr>
+      <tr><td style="color:var(--text3)">8</td><td>Mazurkiewicz</td><td style="color:var(--text2);font-size:10px">Load vs Settlement↓</td><td class="cb">${_M[7].Qu.toFixed(0)}</td><td style="color:${_M[7].FS>=WL?'var(--green)':'var(--red)'};font-weight:700">${_M[7].Qa.toFixed(0)}</td><td style="color:${_M[7].FS>=2?'var(--green)':_M[7].FS>=1.5?'var(--orange)':'var(--red)'}">${_M[7].FS.toFixed(2)}</td><td><span class="badge ${_M[7].FS>=WL?'bok':'bwr'}">${_M[7].FS>=WL?'OK ✓':'Review ⚠'}</span></td></tr>
+      <tr><td style="color:var(--text3)">9</td><td>Butler & Hoy</td><td style="color:var(--text2);font-size:10px">Settlement vs Load</td><td class="cb">${_M[8].Qu.toFixed(0)}</td><td style="color:${_M[8].FS>=WL?'var(--green)':'var(--red)'};font-weight:700">${_M[8].Qa.toFixed(0)}</td><td style="color:${_M[8].FS>=2?'var(--green)':_M[8].FS>=1.5?'var(--orange)':'var(--red)'}">${_M[8].FS.toFixed(2)}</td><td><span class="badge ${_M[8].FS>=WL?'bok':'bwr'}">${_M[8].FS>=WL?'OK ✓':'Review ⚠'}</span></td></tr>
+    </tbody>
+  </table>
+</div>`;
+  setTimeout(()=>{
+    kill('chsum');
+    new Chart(document.getElementById('chsum'),{
+      type:'bar',
+      data:{
+        labels:_M.map(m=>m.short),
+        datasets:[
+          {label:'Qa (Ton)',data:_M.map(m=>m.Qa),backgroundColor:C.map(c=>c+'99'),
+           borderColor:C,borderWidth:1.5,borderRadius:4},
+          {label:`Working Load = ${WL} Ton`,data:_M.map(()=>WL),type:'line',
+           borderColor:'#f85149',borderDash:[8,4],pointRadius:0,borderWidth:2,tension:0,
+           backgroundColor:'transparent'}
+        ]
+      },
+      options:{responsive:true,maintainAspectRatio:false,animation:{duration:350},
+        plugins:{legend:{display:true,labels:{color:TC,font:{size:11},boxWidth:10,padding:10}}},
+        scales:{
+          x:{grid:{color:GR},ticks:{color:TC,font:{size:10}}},
+          y:{title:{display:true,text:'Qa  (Ton)',color:TC,font:{size:11}},
+             grid:{color:GR},ticks:{color:TC},min:0}
+        }}
+    });
+  },50);
+}
+
+renderTable();
+
+/* ── PRINT REPORT ── */
+function printReport(){
+  if(!_M.length){alert('Please run analysis first.');return;}
+
+  // Add meta info to header
+  if(!document.querySelector('.print-report-meta')){
+    const meta=document.createElement('div');
+    meta.className='print-report-meta';
+    const D=document.getElementById('diam').value;
+    const L=document.getElementById('plen').value;
+    const now=new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
+    meta.innerHTML=`<strong style="font-size:13px">Pile Load Test Report</strong><br>
+      Bored Pile — D = ${D} m | L = ${L} m<br>
+      Methods: Fellenius 1980 · Joshi & Sharma 1987<br>
+      Date: ${now}`;
+    document.querySelector('header').appendChild(meta);
+  }
+
+  // Render all charts
+  _M.forEach((m,i)=>{
+    const panel=document.getElementById('p'+i);
+    if(panel){panel.classList.add('act'); m.chart('ch'+i);}
+  });
+
+  // Show all panels
+  document.querySelectorAll('.panel').forEach(p=>p.classList.add('act'));
+
+  // Add numbered method titles
+  _M.forEach((m,i)=>{
+    const panel=document.getElementById('p'+i);
+    if(!panel) return;
+    if(!panel.querySelector('.print-method-title')){
+      const t=document.createElement('div');
+      t.className='print-method-title';
+      t.innerHTML=`<span class="print-method-num">${i+1}</span> ${m.name}`;
+      panel.insertBefore(t,panel.firstChild);
+    }
+    // Add footer to each panel
+    if(!panel.querySelector('.print-footer')){
+      const f=document.createElement('div');
+      f.className='print-footer';
+      f.textContent=`Qu = ${m.Qu} Ton  |  Qa = ${m.Qa} Ton  |  FS = ${m.FS}`;
+      panel.appendChild(f);
+    }
+  });
+
+  // Summary panel title
+  const sp=document.getElementById('psum');
+  if(sp&&!sp.querySelector('.print-method-title')){
+    sp.classList.add('act');
+    const t=document.createElement('div');
+    t.className='print-method-title';
+    t.innerHTML='<span class="print-method-num">★</span> Summary — All 9 Methods';
+    sp.insertBefore(t,sp.firstChild);
+    showSum();
+    setTimeout(()=>{},300);
+  }
+
+  setTimeout(()=>{
+    window.print();
+    setTimeout(()=>{
+      document.querySelectorAll('.panel').forEach(p=>p.classList.remove('act'));
+      document.getElementById('p0').classList.add('act');
+    },500);
+  },900);
+}
+
+function toggleSidebar(){
+  const s = document.getElementById('sidebar');
+  const o = document.getElementById('overlay');
+  s.classList.toggle('open');
+  o.classList.toggle('open');
+}
+
+// Adjust header badge on small screens
+if(window.innerWidth < 480) {
+  document.getElementById('hbadge-text').textContent = '9 Methods';
+}
+</script>
+</body>
+</html>
